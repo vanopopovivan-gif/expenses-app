@@ -36,7 +36,6 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    event.waitUntil;
     event.respondWith(
       fetch(req)
         .then((res) => {
