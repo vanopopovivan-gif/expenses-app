@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Расходы — офлайн</title>
+<meta name="description" content="Офлайн-версия учёта расходов: один HTML-файл, данные в браузере.">
+<meta name="theme-color" content="#0b1f2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Расходы">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root {
+  --bg: #071620;
+  --bg-2: #0b1f2a;
+  --panel: #102a37;
+  --panel-2: #143241;
+  --line: #1d4253;
+  --text: #e7f1f4;
+  --muted: #8fb0bd;
+  --accent: #2ec4b6;
+  --accent-dim: #1d8f85;
+  --income: #4fd18b;
+  --expense: #ff9d6e;
+  --danger: #ff6b6b;
+  --radius: 14px;
+  --mono: "DejaVu Sans Mono", "Liberation Mono", "SF Mono", Menlo, Consolas, "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; padding: 0; background: var(--bg); color: var(--text);
+  font-family: "DejaVu Sans", "Liberation Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px; line-height: 1.45; -webkit-text-size-adjust: 100%;
+}
+body {
+  min-height: 100vh;
+  background-image:
+    radial-gradient(1200px 500px at 110% -10%, rgba(46,196,182,.10), transparent 60%),
+    linear-gradient(180deg, #071620 0%, #0a1a24 100%);
+  background-attachment: fixed;
+}
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: .01em; }
+
+/* шапка */
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px 16px;
+  background: rgba(7,22,32,.88); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 11px; }
+.brand-mark {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px;
+  background: linear-gradient(160deg, var(--accent) 0%, var(--accent-dim) 100%);
+  color: #05232a; font-weight: 700; font-size: 19px;
+}
+.topbar h1 { font-size: 18px; }
+.brand-sub { margin: 0; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.ghost-btn {
+  appearance: none; border: 1px solid var(--line); background: transparent; color: var(--text);
+  padding: 9px 14px; border-radius: 10px; font: inherit; font-size: 14px; cursor: pointer; min-height: 40px;
+}
+.ghost-btn:active { background: var(--panel-2); }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.store-ind {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--muted); background: rgba(20,50,65,.6); white-space: nowrap;
+}
+.store-ind .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.store-ind.ok { color: #4fd18b; border-color: rgba(79,209,139,.45); }
+.store-ind.warn { color: #ffd166; border-color: rgba(255,209,102,.45); }
+.store-ind.bad { color: #ff6b6b; border-color: rgba(255,107,107,.5); }
+.store-banner {
+  margin: 0 0 14px; padding: 11px 13px; border-radius: 11px; font-size: 14px;
+  color: #ffd7a8; background: rgba(255,157,110,.10); border: 1px solid rgba(255,157,110,.45);
+}
+.store-banner b { color: #ff9d6e; }
+@media (max-width: 560px) {
+  .topbar { flex-wrap: wrap; }
+  .top-actions { width: 100%; justify-content: flex-start; }
+  .top-actions .ghost-btn { flex: 1 1 auto; font-size: 13px; padding: 8px 10px; }
+  .store-ind { order: -1; }
+}
+
+/* каркас */
+.wrap { max-width: 940px; margin: 0 auto; padding: 16px 14px 40px; display: flex; flex-direction: column; gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.panel-head h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.count-badge {
+  font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--accent);
+  border: 1px solid var(--accent-dim); border-radius: 999px; padding: 2px 10px;
+}
+.link-btn { background: none; border: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; text-decoration: underline; padding: 6px 2px; min-height: 36px; }
+
+/* инструкция */
+details.guide { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
+details.guide > summary { cursor: pointer; font-weight: 600; color: var(--accent); font-size: 15px; list-style: revert; }
+details.guide h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+details.guide p, details.guide li { font-size: 14px; color: var(--text); margin: 4px 0; }
+details.guide ul { margin: 4px 0; padding-left: 20px; }
+details.guide code { font-family: var(--mono); font-size: 13px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+.warn { color: #ffd7a8 !important; }
+
+/* итоги */
+.totals { display: flex; flex-wrap: wrap; gap: 10px; }
+.total-card {
+  flex: 1 1 140px; background: var(--panel-2); border: 1px solid var(--line);
+  border-left: 3px solid var(--accent); border-radius: 11px; padding: 10px 12px;
+}
+.total-card .cur { font-size: 12px; color: var(--muted); letter-spacing: .08em; }
+.total-card .val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.total-card.usd { border-left-color: #6fb3ff; }
+.total-card.extra { border-left-color: var(--muted); }
+.split { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 16px; }
+@media (min-width: 720px) { .split { grid-template-columns: 1fr 1fr; } }
+.split-col h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+.breakdown { list-style: none; margin: 0; padding: 0; }
+.breakdown li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.breakdown li:last-child { border-bottom: none; }
+.breakdown .k { color: var(--text); overflow-wrap: anywhere; }
+.breakdown .v { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: 14px; }
+
+/* фильтры и формы */
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field > span { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+input, select, textarea {
+  width: 100%; background: var(--bg-2); border: 1px solid var(--line); color: var(--text);
+  border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 16px; min-height: 46px;
+}
+textarea { resize: vertical; font-size: 16px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+input[type="date"] { min-height: 46px; }
+.entry-form { display: flex; flex-direction: column; gap: 12px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 380px) { .grid-2 { grid-template-columns: 1fr; } }
+.check { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--muted); }
+.check input { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
+.second-amount { display: flex; flex-direction: column; gap: 10px; }
+.primary-btn {
+  appearance: none; border: none; background: linear-gradient(160deg, var(--accent) 0%, var(--accent-dim) 100%);
+  color: #04212a; font: inherit; font-weight: 700; font-size: 16px; padding: 14px 18px;
+  border-radius: 12px; cursor: pointer; min-height: 52px;
+}
+.primary-btn:active { filter: brightness(.92); }
+.primary-btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+.voice-btn {
+  display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--accent-dim);
+  background: rgba(46,196,182,.10); color: var(--accent); border-radius: 999px; padding: 8px 14px;
+  font: inherit; font-size: 14px; cursor: pointer; min-height: 40px;
+}
+.voice-btn.recording { background: var(--accent); color: #04212a; border-color: var(--accent); }
+.voice-btn .mic { width: 10px; height: 10px; border-radius: 50%; background: currentColor; display: inline-block; }
+.voice-btn.recording .mic { animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+.hint {
+  margin: 0 0 12px; font-size: 13px; color: #ffd7a8; background: rgba(255,157,110,.10);
+  border: 1px solid rgba(255,157,110,.35); border-radius: 10px; padding: 10px 12px;
+}
+.msg { margin: 0; font-size: 13px; min-height: 18px; color: var(--muted); }
+.msg.ok { color: var(--income); }
+.msg.err { color: var(--danger); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn-row > * { flex: 1 1 150px; }
+
+/* таблица */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.entries { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
+table.entries th {
+  text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line);
+}
+table.entries td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.entries tbody tr:last-child td { border-bottom: none; }
+.c-date { white-space: nowrap; width: 92px; }
+.c-type { width: 84px; }
+.c-amt { text-align: right; width: 140px; }
+.c-amt .money { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; display: block; white-space: nowrap; }
+.c-amt .money.neg { color: var(--expense); }
+.c-amt .money.pos { color: var(--income); }
+.c-amt .money2 { color: var(--muted); font-size: 13px; }
+.tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.tag.income { color: var(--income); border-color: rgba(79,209,139,.4); }
+.tag.purchase { color: var(--expense); border-color: rgba(255,157,110,.4); }
+.tag.transfer { color: #6fb3ff; border-color: rgba(111,179,255,.4); }
+.cell-note { overflow-wrap: anywhere; }
+.cell-date { font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.d-short { display: none; }
+.tag-inline { display: none; margin-right: 6px; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.row-btn {
+  appearance: none; background: var(--bg-2); border: 1px solid var(--line); color: var(--muted);
+  border-radius: 8px; padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer; min-height: 30px;
+}
+.row-btn.del { color: var(--danger); border-color: rgba(255,107,107,.4); }
+.c-actions { width: 120px; }
+.empty { text-align: center; color: var(--muted); padding: 26px 10px; font-size: 14px; }
+
+@media (max-width: 560px) {
+  .panel { padding: 13px; }
+  .table-scroll { overflow-x: visible; }
+  table.entries { min-width: 0; display: block; font-size: 14px; }
+  table.entries thead { display: none; }
+  table.entries tbody { display: block; }
+  table.entries tr {
+    display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "date cat amount" "note note note" "actions actions actions";
+    gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  table.entries tr:last-child { border-bottom: none; }
+  table.entries td { border: none; padding: 0; }
+  table.entries td.c-date { grid-area: date; width: auto; align-self: center; }
+  table.entries td.c-type { display: none; }
+  table.entries td.c-note { grid-area: note; color: var(--muted); font-size: 13px; }
+  table.entries td.c-amt { grid-area: amount; width: auto; text-align: right; align-self: center; }
+  table.entries td.c-cat { grid-area: cat; justify-self: start; align-self: center; }
+  table.entries td.c-actions { grid-area: actions; width: auto; }
+  .tag-inline { display: inline-block; margin-right: 6px; }
+  .d-full { display: none; }
+  .d-short { display: inline; }
+  .c-amt .money { font-size: 15px; }
+  .c-amt .money2 { font-size: 13px; }
+  .empty { grid-column: 1 / -1; }
+}
+
+.foot { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 100px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">₽</span>
+    <div>
+      <h1>Расходы</h1>
+      <p class="brand-sub">офлайн-версия · личный учёт</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="store-ind" id="storeInd" title="Состояние локального хранилища"><span class="dot" aria-hidden="true"></span><span id="storeIndText">Хранилище: …</span></span>
+    <button type="button" class="ghost-btn" id="backupBtnTop" title="Скачать резервную копию данных (JSON)">Сохранить копию</button>
+    <button type="button" class="ghost-btn" id="exportCsvBtn" title="Экспорт данных в CSV (Excel)">Экспорт CSV</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="store-banner" id="storeBanner" hidden></div>
+
+  <details class="guide" id="guide">
+    <summary>Как пользоваться</summary>
+    <p class="warn"><b>Это версия, которая работает всегда</b> — независимо от подписки Spru. Приложение целиком находится в этом файле/на этой странице и ничего не спрашивает у сервера. <b>Данные лежат только в этом браузере на этом устройстве</b> и никуда не отправляются, поэтому регулярно жмите <b>«Сохранить копию»</b> и храните файл (например, в облаке).</p>
+    <h3>Установка на телефон</h3>
+    <ul>
+      <li><b>Android (Chrome):</b> откройте этот файл → меню «⋮» → <b>«Добавить на главный экран»</b> → «Установить».</li>
+      <li><b>iPhone (Safari):</b> откройте этот файл → кнопка «Поделиться» ⬆️ → <b>«На экран Домой»</b>.</li>
+      <li>Файл работает без интернета: сервер и подписка не нужны.</li>
+      <li><b>Если вы открыли эту версию по постоянной ссылке</b> (например, на GitHub Pages), то ставится она как обычное приложение: меню «⋮» → <b>«Установить приложение»</b> / «Добавить на главный экран», а страница работает офлайн (файл service worker кеширует её на устройстве).</li>
+    </ul>
+    <h3>Где хранятся данные</h3>
+    <p class="warn">Данные хранятся только в этом браузере на этом телефоне. Они не отправляются никуда. Очистка данных браузера удалит их навсегда.</p>
+    <p>Приложение само выбирает хранилище: сначала <b>localStorage</b>, если он заблокирован — <b>IndexedDB</b>, если и он недоступен — только память. Текущее состояние показывает индикатор в шапке:</p>
+    <ul>
+      <li><b>зелёный «Хранилище: надёжное»</b> — данные пишутся в localStorage и переживают перезапуск;</li>
+      <li><b>жёлтый «Хранилище: только в браузере»</b> — localStorage недоступен, работает IndexedDB;</li>
+      <li><b>красный «Хранилище: не сохраняется»</b> — оба запрещены, данные исчезнут при закрытии. Тогда сразу жмите <b>«Сохранить копию»</b> в шапке.</li>
+    </ul>
+    <p>Поэтому регулярно жмите <b>«Сохранить копию»</b> (или <b>«Скачать резервную копию JSON»</b>) и храните файл (например, в облаке). <b>«Загрузить копию»</b> восстановит данные из файла.</p>
+    <h3>Перенос данных из онлайн-версии</h3>
+    <ul>
+      <li>В онлайн-версии (expenses.spru.run) нажмите <b>«Экспорт»</b> — скачаются expenses.csv и expenses.json.</li>
+      <li>Здесь нажмите <b>«Импорт JSON»</b> (или «Загрузить копию») и выберите expenses.json — записи появятся здесь.</li>
+      <li>Обратно: <b>«Экспорт JSON»</b> здесь → открыть онлайн-версию и загрузить этот файл (импорта в онлайн-версии нет — файл используется как резервная копия).</li>
+    </ul>
+    <h3>Если Chrome на Android не даёт сохранять</h3>
+    <p class="warn">При открытии файла через <b>file://</b> Chrome на Android иногда запрещает и localStorage, и IndexedDB. Тогда в шапке горит красная надпись <b>«Хранилище: не сохраняется»</b> и появляется оранжевая плашка — это честное предупреждение: записи исчезнут при закрытии файла.</p>
+    <p>Что делать: жмите <b>«Сохранить копию»</b> в шапке перед тем, как закрыть файл, и храните скачанный JSON (например, в «Файлах» или облаке). Открывайте приложение из одного и того же файла в одной папке, не перемешивайте копии.</p>
+    <h3>Голосовой ввод</h3>
+    <p>Кнопка «Записать голосом» работает в Chrome и в отдельном окне приложения на главном экране. Внутри Telegram (WebView) распознавание речи обычно недоступно — тогда кнопка скрывается и пишите текстом.</p>
+  </details>
+
+  <!-- Итоги -->
+  <section class="panel" id="summaryPanel" aria-live="polite">
+    <div class="panel-head">
+      <h2>Итоги за период</h2>
+      <span class="count-badge" id="countBadge">0</span>
+    </div>
+    <div class="totals" id="totals"></div>
+    <div class="split">
+      <div class="split-col">
+        <h3>По категориям</h3>
+        <ul class="breakdown" id="catBreakdown"></ul>
+      </div>
+      <div class="split-col">
+        <h3>По месяцам</h3>
+        <ul class="breakdown" id="monthBreakdown"></ul>
+      </div>
+      <div class="split-col">
+        <h3>По типам</h3>
+        <ul class="breakdown" id="typeBreakdown"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Фильтры -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Фильтры</h2>
+      <button type="button" class="link-btn" id="resetFilters">Сбросить</button>
+    </div>
+    <div class="filters">
+      <label class="field"><span>С</span><input type="date" id="fFrom"></label>
+      <label class="field"><span>По</span><input type="date" id="fTo"></label>
+      <label class="field"><span>Тип</span><select id="fType"><option value="">все</option></select></label>
+      <label class="field"><span>Категория</span><select id="fCategory"><option value="">все</option></select></label>
+      <label class="field"><span>Валюта</span><select id="fCurrency"><option value="">все</option><option value="RUB">RUB ₽</option><option value="USD">USD $</option></select></label>
+    </div>
+  </section>
+
+  <!-- Форма -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2 id="formTitle">Новая запись</h2>
+      <button type="button" class="voice-btn" id="voiceBtn" hidden><span class="mic" aria-hidden="true"></span> Записать голосом</button>
+    </div>
+    <p class="hint" id="voiceHint" hidden>Голосовой ввод недоступен в этом браузере. Введите операцию текстом в поле «Заметка».</p>
+
+    <form id="entryForm" class="entry-form" autocomplete="off">
+      <div class="grid-2">
+        <label class="field"><span>Дата</span><input type="date" name="date" id="fDate" required></label>
+        <label class="field"><span>Тип</span><select name="type" id="fTypeIn"></select></label>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Категория</span><select name="category" id="fCategoryIn"></select></label>
+        <label class="field"><span>Валюта</span><select name="currency" id="fCurrencyIn"><option value="RUB">RUB ₽</option><option value="USD">USD $</option></select></label>
+      </div>
+      <label class="field"><span>Сумма</span><input type="text" inputmode="decimal" name="amount" id="fAmount" placeholder="0" required></label>
+
+      <div class="second-amount">
+        <label class="check"><input type="checkbox" id="hasSecond"><span>Вторая сумма в другой валюте</span></label>
+        <div class="grid-2" id="secondRow" hidden>
+          <label class="field"><span>Сумма 2</span><input type="text" inputmode="decimal" id="fAmount2" placeholder="0"></label>
+          <label class="field"><span>Валюта 2</span><select id="fCurrency2"><option value="USD">USD $</option><option value="RUB">RUB ₽</option></select></label>
+        </div>
+      </div>
+
+      <label class="field"><span>Заметка</span><textarea name="note" id="fNote" rows="2" placeholder="Например: обед в кафе"></textarea></label>
+
+      <div class="btn-row">
+        <button type="submit" class="primary-btn" id="submitBtn">Сохранить запись</button>
+        <button type="button" class="primary-btn secondary" id="cancelEdit" hidden>Отменить правку</button>
+      </div>
+      <p class="msg" id="formMsg"></p>
+    </form>
+  </section>
+
+  <!-- Данные -->
+  <section class="panel">
+    <div class="panel-head"><h2>Данные и файлы</h2></div>
+    <div class="btn-row">
+      <button type="button" class="primary-btn secondary" id="exportJsonBtn">Экспорт JSON</button>
+      <button type="button" class="primary-btn secondary" id="backupBtn">Скачать резервную копию JSON</button>
+      <label class="primary-btn secondary file-btn" style="display:flex;align-items:center;justify-content:center">Импорт JSON<input type="file" id="importJson" accept="application/json,.json"></label>
+      <label class="primary-btn secondary file-btn" style="display:flex;align-items:center;justify-content:center">Загрузить копию<input type="file" id="importBackup" accept="application/json,.json"></label>
+    </div>
+    <p class="msg" id="dataMsg"></p>
+  </section>
+
+  <!-- Таблица -->
+  <section class="panel">
+    <div class="panel-head"><h2>Операции</h2><span class="count-badge" id="rowsBadge">0</span></div>
+    <div class="table-scroll">
+      <table class="entries">
+        <thead><tr>
+          <th class="c-date">Дата</th><th class="c-type">Тип</th><th class="c-cat">Категория</th>
+          <th class="c-note">Заметка</th><th class="c-amt">Сумма</th><th class="c-actions">Действия</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="msg" id="listMsg"></p>
+  </section>
+
+</main>
+
+<footer class="foot">Офлайн-копия · данные только в этом браузере · храните резервную копию</footer>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+
+const STORAGE_KEY = 'expenses_offline_v1';
+const TYPES = ['покупка', 'перевод', 'доход', 'прочее'];
+const CATEGORIES = ['еда','транспорт','жильё','быт','связь','подписки','здоровье','одежда','работа/бизнес','развлечения','путешествия','семья','долги','другое'];
+const CURRENCIES = ['RUB', 'USD'];
+
+let entries = [];
+let editingId = null;
+
+/* ------------------------------------------------------------ helpers */
+function todayISO() {
+  const d = new Date();
+  const off = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - off).toISOString().slice(0, 10);
+}
+function fmtPlain(n) {
+  return (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+function fmt(n, cur) {
+  const s = fmtPlain(n);
+  return cur === 'USD' ? '$' + s : s + ' ₽';
+}
+function parseAmount(v) {
+  const s = String(v == null ? '' : v).trim().replace(/\s/g, '').replace(',', '.');
+  if (!s) return null;
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+function setMsg(el, text, cls) {
+  el.textContent = text || '';
+  el.className = 'msg' + (cls ? ' ' + cls : '');
+}
+function typeClass(t) {
+  if (t === 'доход') return 'income';
+  if (t === 'покупка') return 'purchase';
+  if (t === 'перевод') return 'transfer';
+  return '';
+}
+function uid() {
+  return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/* ------------------------------------------------------------ storage */
+/* Слой хранения: localStorage -> IndexedDB -> память.
+   Общая асинхронная API: init() / load() / save().
+   Никаких сетевых запросов — файл работает по file://. */
+const DB_NAME = 'expenses_offline';
+const DB_STORE = 'entries';
+const BACKEND_KEY = 'expenses_offline_backend';   // какой бэкенд реально хранит последние данные
+
+const Store = (function () {
+  let backend = 'memory';      // 'local' | 'idb' | 'memory'
+  let status = 'bad';          // 'ok' | 'warn' | 'bad'
+  let db = null;
+  let idbFailed = false;
+
+  /* --- localStorage --------------------------------------------- */
+  function lsUsable() {
+    try {
+      const probe = '__expenses_probe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      return true;
+    } catch (e) { return false; }
+  }
+  function lsRead(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function lsWrite(key, value) {
+    try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
+  }
+  function lsRemove(key) {
+    try { localStorage.removeItem(key); } catch (e) { /* игнорируем */ }
+  }
+
+  /* --- IndexedDB ------------------------------------------------- */
+  function idbOpen() {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+      try {
+        if (!window.indexedDB) { finish(null); return; }
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains(DB_STORE)) {
+            d.createObjectStore(DB_STORE, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => finish(req.result);
+        req.onerror = () => finish(null);
+        req.onblocked = () => finish(null);
+        setTimeout(() => finish(null), 3000);
+      } catch (e) { finish(null); }
+    });
+  }
+  function idbGetAll() {
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).getAll();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => resolve([]);
+      } catch (e) { resolve([]); }
+    });
+  }
+  function idbReplaceAll(list) {
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        const os = tx.objectStore(DB_STORE);
+        os.clear();
+        list.forEach((it) => { try { os.put(it); } catch (e) { /* пропуск */ } });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+        setTimeout(() => resolve(false), 4000);
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  /* --- публичное API --------------------------------------------- */
+  let lostSession = false;   // в прошлый раз хранилище было недоступно — данные могли не сохраниться
+
+  async function init() {
+    const marker = lsRead(BACKEND_KEY);
+    if (lsUsable()) {
+      if (marker === 'idb') {
+        /* в прошлый раз localStorage отказал и данные ушли в IndexedDB — читаем оттуда */
+        db = await idbOpen();
+        if (db) { backend = 'idb'; status = 'warn'; return backend; }
+      }
+      if (marker === 'memory') {
+        lostSession = true;
+        lsRemove(BACKEND_KEY);
+      }
+      backend = 'local';
+      status = 'ok';
+      return backend;
+    }
+    db = await idbOpen();
+    if (db) {
+      backend = 'idb';
+      status = 'warn';
+      return backend;
+    }
+    idbFailed = true;
+    backend = 'memory';
+    status = 'bad';
+    return backend;
+  }
+
+  /* Возвращает {list, legacy}. legacy=true, если данные в старом формате. */
+  function parseEntries(raw) {
+    if (!raw) return null;
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return null; }
+    if (Array.isArray(data)) return { list: data, legacy: true };      // старый формат: просто массив
+    if (data && Array.isArray(data.entries)) {
+      return { list: data.entries, legacy: (data.version !== 2) };
+    }
+    return null;
+  }
+  function signature(e) {
+    return [e.date, e.amount, e.currency, e.type, (e.note || '')].join('|');
+  }
+
+  async function load() {
+    let current = [];
+    let legacyData = null;   // данные в старом формате, найденные в localStorage
+
+    if (backend === 'local') {
+      const parsed = parseEntries(lsRead(STORAGE_KEY));
+      if (parsed) {
+        current = parsed.list;
+        if (parsed.legacy) legacyData = parsed.list;
+      }
+    } else if (backend === 'idb') {
+      current = await idbGetAll();
+      /* миграция: старые данные могли остаться в localStorage */
+      const parsed = parseEntries(lsRead(STORAGE_KEY));
+      if (parsed && parsed.list.length) legacyData = parsed.list;
+    } else {
+      current = memoryEntries.slice();
+    }
+    current = current.map(normalizeEntry).filter(Boolean);
+
+    let migrated = false;
+    if (legacyData && legacyData.length) {
+      const ids = new Set(current.map((e) => e.id));
+      const sigs = new Set(current.map(signature));
+      legacyData.map(normalizeEntry).filter(Boolean).forEach((e) => {
+        if (ids.has(e.id) || sigs.has(signature(e))) return;   // без дублей
+        ids.add(e.id);
+        sigs.add(signature(e));
+        current.push(e);
+        migrated = true;
+      });
+    }
+    /* если мы в режиме IndexedDB, а localStorage снова работает — возвращаем данные туда */
+    if (backend === 'idb' && lsUsable()) {
+      if (lsWrite(STORAGE_KEY, JSON.stringify({ version: 2, entries: current }))) {
+        backend = 'local';
+        status = 'ok';
+        lsRemove(BACKEND_KEY);
+        migrated = true;
+      }
+    }
+    return { entries: current, migrated: migrated, legacy: !!legacyData };
+  }
+
+  const memoryEntries = [];
+
+  async function save(list) {
+    const data = (list || []).map(normalizeEntry).filter(Boolean);
+    if (backend === 'local') {
+      const ok = lsWrite(STORAGE_KEY, JSON.stringify({ version: 2, entries: data }));
+      if (ok) { lsRemove(BACKEND_KEY); return true; }
+      /* localStorage сломался (квота / SecurityError) — пробуем IndexedDB */
+      db = db || (await idbOpen());
+      if (db) {
+        backend = 'idb';
+        status = 'warn';
+        if (await idbReplaceAll(data)) {
+          lsWrite(BACKEND_KEY, 'idb');   // помечаем: актуальные данные теперь в IndexedDB
+          lsRemove(STORAGE_KEY);          // старые данные из localStorage больше не источник истины
+          return true;
+        }
+      }
+      backend = 'memory';
+      status = 'bad';
+      lsWrite(BACKEND_KEY, 'memory');
+      memoryEntries.splice(0, memoryEntries.length, ...data);
+      return false;
+    }
+    if (backend === 'idb') {
+      const ok = await idbReplaceAll(data);
+      if (ok) return true;
+      backend = 'memory';
+      status = 'bad';
+      lsWrite(BACKEND_KEY, 'memory');
+      memoryEntries.splice(0, memoryEntries.length, ...data);
+      return false;
+    }
+    memoryEntries.splice(0, memoryEntries.length, ...data);
+    return false;
+  }
+
+  function label() {
+    if (status === 'ok') return { text: 'Хранилище: надёжное', cls: 'ok' };
+    if (status === 'warn') return { text: 'Хранилище: только в браузере', cls: 'warn' };
+    return { text: 'Хранилище: не сохраняется', cls: 'bad' };
+  }
+  function mode() { return backend; }
+  function state() { return status; }
+
+  function lostDataWarning() { return lostSession; }
+  return { init: init, load: load, save: save, label: label, mode: mode, state: state, lostDataWarning: lostDataWarning };
+})();
+
+function updateStorageUI() {
+  const info = Store.label();
+  const ind = $('#storeInd');
+  ind.className = 'store-ind ' + info.cls;
+  $('#storeIndText').textContent = info.text;
+  ind.title = {
+    ok: 'Данные сохраняются в localStorage этого браузера и переживают перезапуск.',
+    warn: 'Данные хранятся в IndexedDB этого браузера (localStorage недоступен или переполнен). Делайте резервные копии.',
+    bad: 'Хранилище недоступно: данные не сохранятся после закрытия, скачивайте копию.'
+  }[info.cls];
+  const banner = $('#storeBanner');
+  if (info.cls === 'bad') {
+    banner.hidden = false;
+    banner.innerHTML = '<b>Хранилище недоступно:</b> данные не сохранятся после закрытия, скачивайте копию. Причина: браузер запретил и localStorage, и IndexedDB для этого файла.';
+  } else {
+    banner.hidden = true;
+    banner.textContent = '';
+  }
+}
+
+async function load() {
+  const res = await Store.load();
+  entries = res.entries;
+  if (Store.lostDataWarning()) {
+    setMsg($('#dataMsg'), 'В прошлый раз браузер запретил сохранение, поэтому часть записей могла пропасть. Проверьте данные и сохраните копию.', 'err');
+  }
+  if (res.legacy) {
+    /* переписываем данные в новый формат (ключ прежний — expenses_offline_v1) */
+    await save();
+    if (Store.mode() !== 'local') { try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} }
+    setMsg($('#dataMsg'), 'Данные в старом формате перенесены в новое хранилище без дублей.', 'ok');
+  }
+  return entries;
+}
+async function save() {
+  const ok = await Store.save(entries);
+  updateStorageUI();
+  if (!ok) {
+    setMsg($('#dataMsg'), 'Хранилище недоступно: данные не сохранятся после закрытия, скачивайте копию.', 'err');
+  }
+  return ok;
+}
+function normalizeEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  const amount = parseAmount(e.amount);
+  if (amount === null) return null;
+  let amount2 = null;
+  if (e.amount2 !== null && e.amount2 !== undefined && String(e.amount2).trim() !== '') {
+    amount2 = parseAmount(e.amount2);
+    if (amount2 === null) amount2 = null;
+  }
+  let date = String(e.date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = todayISO();
+  const currency = CURRENCIES.indexOf(String(e.currency || '').toUpperCase()) >= 0 ? String(e.currency).toUpperCase() : 'RUB';
+  let currency2 = null;
+  if (amount2 !== null) {
+    const c = String(e.currency2 || 'USD').toUpperCase();
+    currency2 = CURRENCIES.indexOf(c) >= 0 ? c : 'USD';
+  }
+  return {
+    id: e.id ? String(e.id) : uid(),
+    date: date,
+    type: TYPES.indexOf(e.type) >= 0 ? e.type : 'прочее',
+    category: (e.category ? String(e.category).toLowerCase() : 'другое'),
+    note: e.note ? String(e.note) : '',
+    amount: amount,
+    currency: currency,
+    amount2: amount2,
+    currency2: currency2,
+    created_at: e.created_at ? String(e.created_at) : new Date().toISOString()
+  };
+}
+
+/* ------------------------------------------------------------ filters */
+function filters() {
+  return {
+    from: $('#fFrom').value,
+    to: $('#fTo').value,
+    type: $('#fType').value,
+    category: $('#fCategory').value,
+    currency: $('#fCurrency').value
+  };
+}
+function filtered() {
+  const f = filters();
+  return entries.filter((e) => {
+    if (f.from && e.date < f.from) return false;
+    if (f.to && e.date > f.to) return false;
+    if (f.type && e.type !== f.type) return false;
+    if (f.category && e.category !== f.category) return false;
+    if (f.currency && e.currency !== f.currency && e.currency2 !== f.currency) return false;
+    return true;
+  }).sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return String(b.id).localeCompare(String(a.id));
+  });
+}
+
+/* ------------------------------------------------------------ render */
+function render() {
+  const list = filtered();
+  const tbody = $('#rows');
+  tbody.innerHTML = '';
+  $('#rowsBadge').textContent = list.length;
+
+  if (!list.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.className = 'empty';
+    td.textContent = 'Записей нет. Добавьте первую — формой выше или голосом.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
+  list.forEach((e) => {
+    const tr = document.createElement('tr');
+
+    const tdDate = document.createElement('td');
+    tdDate.className = 'c-date cell-date';
+    const dFull = document.createElement('span');
+    dFull.className = 'd-full';
+    dFull.textContent = e.date;
+    const parts = e.date.split('-');
+    const dShort = document.createElement('span');
+    dShort.className = 'd-short';
+    dShort.textContent = parts.length === 3 ? parts[2] + '.' + parts[1] : e.date;
+    tdDate.appendChild(dFull);
+    tdDate.appendChild(dShort);
+    tr.appendChild(tdDate);
+
+    const tdType = document.createElement('td');
+    tdType.className = 'c-type';
+    const tag = document.createElement('span');
+    tag.className = 'tag ' + typeClass(e.type);
+    tag.textContent = e.type;
+    tdType.appendChild(tag);
+    tr.appendChild(tdType);
+
+    const tdCat = document.createElement('td');
+    tdCat.className = 'c-cat';
+    const tagInline = document.createElement('span');
+    tagInline.className = 'tag ' + typeClass(e.type) + ' tag-inline';
+    tagInline.textContent = e.type;
+    tdCat.appendChild(tagInline);
+    tdCat.appendChild(document.createTextNode(e.category));
+    tr.appendChild(tdCat);
+
+    const tdNote = document.createElement('td');
+    tdNote.className = 'c-note cell-note';
+    tdNote.textContent = e.note || '';
+    tr.appendChild(tdNote);
+
+    const tdAmt = document.createElement('td');
+    tdAmt.className = 'c-amt';
+    const m1 = document.createElement('span');
+    m1.className = 'money ' + (e.type === 'доход' ? 'pos' : 'neg');
+    m1.textContent = fmt(e.amount, e.currency);
+    tdAmt.appendChild(m1);
+    if (e.amount2 !== null && e.amount2 !== undefined && e.currency2) {
+      const m2 = document.createElement('span');
+      m2.className = 'money money2';
+      m2.textContent = fmt(e.amount2, e.currency2);
+      tdAmt.appendChild(m2);
+    }
+    tr.appendChild(tdAmt);
+
+    const tdAct = document.createElement('td');
+    tdAct.className = 'c-actions';
+    const acts = document.createElement('div');
+    acts.className = 'row-actions';
+    const bEdit = document.createElement('button');
+    bEdit.type = 'button';
+    bEdit.className = 'row-btn';
+    bEdit.textContent = 'Изменить';
+    bEdit.addEventListener('click', () => startEdit(e.id));
+    const bDel = document.createElement('button');
+    bDel.type = 'button';
+    bDel.className = 'row-btn del';
+    bDel.textContent = 'Удалить';
+    bDel.addEventListener('click', () => removeEntry(e.id));
+    acts.appendChild(bEdit);
+    acts.appendChild(bDel);
+    tdAct.appendChild(acts);
+    tr.appendChild(tdAct);
+
+    tbody.appendChild(tr);
+  });
+
+  renderSummary();
+}
+
+/* ------------------------------------------------------------ итоги */
+function renderSummary() {
+  const f = filters();
+  let rows = entries;
+  if (f.from) rows = rows.filter((e) => e.date >= f.from);
+  if (f.to) rows = rows.filter((e) => e.date <= f.to);
+
+  const totals = {}, totals2 = {}, byCat = {}, byMonth = {}, byType = {};
+  rows.forEach((e) => {
+    totals[e.currency] = (totals[e.currency] || 0) + e.amount;
+    if (e.amount2 !== null && e.currency2) {
+      totals2[e.currency2] = (totals2[e.currency2] || 0) + e.amount2;
+      byCat[e.category] = byCat[e.category] || {};
+      byCat[e.category][e.currency2] = (byCat[e.category][e.currency2] || 0) + e.amount2;
+    }
+    byCat[e.category] = byCat[e.category] || {};
+    byCat[e.category][e.currency] = (byCat[e.category][e.currency] || 0) + e.amount;
+    const month = e.date.slice(0, 7);
+    byMonth[month] = byMonth[month] || {};
+    byMonth[month][e.currency] = (byMonth[month][e.currency] || 0) + e.amount;
+    if (e.amount2 !== null && e.currency2) byMonth[month][e.currency2] = (byMonth[month][e.currency2] || 0) + e.amount2;
+    byType[e.type] = byType[e.type] || {};
+    byType[e.type][e.currency] = (byType[e.type][e.currency] || 0) + e.amount;
+  });
+
+  $('#countBadge').textContent = rows.length;
+  const box = $('#totals');
+  box.innerHTML = '';
+  const curs = Object.keys(totals);
+  if (!curs.length) {
+    const d = document.createElement('div');
+    d.className = 'total-card';
+    d.innerHTML = '<div class="cur">НЕТ ДАННЫХ</div><div class="val">—</div>';
+    box.appendChild(d);
+  }
+  curs.forEach((cur) => {
+    const d = document.createElement('div');
+    d.className = 'total-card' + (cur === 'USD' ? ' usd' : '');
+    d.innerHTML = '<div class="cur">' + cur + '</div><div class="val">' + fmtPlain(totals[cur]) + '</div>';
+    box.appendChild(d);
+  });
+  Object.keys(totals2).forEach((cur) => {
+    const d = document.createElement('div');
+    d.className = 'total-card extra';
+    d.innerHTML = '<div class="cur">' + cur + ' · вторая сумма</div><div class="val">' + fmtPlain(totals2[cur]) + '</div>';
+    box.appendChild(d);
+  });
+
+  fillBreakdown('#catBreakdown', byCat, Object.keys(byCat).sort());
+  fillBreakdown('#monthBreakdown', byMonth, Object.keys(byMonth).sort().reverse());
+  fillBreakdown('#typeBreakdown', byType, Object.keys(byType));
+}
+function fillBreakdown(sel, obj, keys) {
+  const ul = $(sel);
+  ul.innerHTML = '';
+  if (!keys.length) {
+    ul.innerHTML = '<li><span class="k">—</span></li>';
+    return;
+  }
+  keys.forEach((k) => {
+    const li = document.createElement('li');
+    const kk = document.createElement('span');
+    kk.className = 'k';
+    kk.textContent = k;
+    const vv = document.createElement('span');
+    vv.className = 'v';
+    vv.textContent = Object.keys(obj[k]).map((c) => fmt(obj[k][c], c)).join(' + ');
+    li.appendChild(kk); li.appendChild(vv);
+    ul.appendChild(li);
+  });
+}
+
+/* ------------------------------------------------------------ форма */
+async function submitForm(ev) {
+  ev.preventDefault();
+  const msg = $('#formMsg');
+  const amount = parseAmount($('#fAmount').value);
+  if (amount === null) { setMsg(msg, 'Укажите сумму числом.', 'err'); return; }
+  let amount2 = null;
+  if ($('#hasSecond').checked) {
+    amount2 = parseAmount($('#fAmount2').value);
+    if (amount2 === null) { setMsg(msg, 'Вторая сумма должна быть числом.', 'err'); return; }
+  }
+  const data = {
+    date: $('#fDate').value || todayISO(),
+    type: $('#fTypeIn').value,
+    category: $('#fCategoryIn').value,
+    note: $('#fNote').value.trim(),
+    amount: amount,
+    currency: $('#fCurrencyIn').value,
+    amount2: amount2,
+    currency2: amount2 === null ? null : $('#fCurrency2').value
+  };
+
+  if (editingId) {
+    const e = entries.find((x) => x.id === editingId);
+    if (e) {
+      Object.assign(e, data);
+      setMsg(msg, 'Запись обновлена.', 'ok');
+    }
+    exitEdit();
+  } else {
+    data.id = uid();
+    data.created_at = new Date().toISOString();
+    entries.push(data);
+    setMsg(msg, 'Запись сохранена.', 'ok');
+    $('#fAmount').value = '';
+    $('#fAmount2').value = '';
+    $('#fNote').value = '';
+    $('#fDate').value = todayISO();
+    $('#hasSecond').checked = false;
+    $('#secondRow').hidden = true;
+  }
+  await save();
+  render();
+}
+function startEdit(id) {
+  const e = entries.find((x) => x.id === id);
+  if (!e) return;
+  editingId = id;
+  $('#fDate').value = e.date;
+  $('#fTypeIn').value = e.type;
+  $('#fCategoryIn').value = e.category;
+  $('#fAmount').value = String(e.amount);
+  $('#fCurrencyIn').value = e.currency;
+  $('#fNote').value = e.note || '';
+  $('#hasSecond').checked = !(e.amount2 === null || e.amount2 === undefined);
+  $('#secondRow').hidden = !$('#hasSecond').checked;
+  if ($('#hasSecond').checked) {
+    $('#fAmount2').value = String(e.amount2);
+    $('#fCurrency2').value = e.currency2 || 'USD';
+  } else {
+    $('#fAmount2').value = '';
+  }
+  $('#formTitle').textContent = 'Правка записи';
+  $('#submitBtn').textContent = 'Сохранить изменения';
+  $('#cancelEdit').hidden = false;
+  setMsg($('#formMsg'), 'Редактируется запись от ' + e.date + '.');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function exitEdit() {
+  editingId = null;
+  $('#formTitle').textContent = 'Новая запись';
+  $('#submitBtn').textContent = 'Сохранить запись';
+  $('#cancelEdit').hidden = true;
+}
+async function removeEntry(id) {
+  const e = entries.find((x) => x.id === id);
+  if (!e) return;
+  if (!window.confirm('Удалить запись от ' + e.date + ' на ' + fmt(e.amount, e.currency) + '?')) return;
+  entries = entries.filter((x) => x.id !== id);
+  if (editingId === id) exitEdit();
+  await save();
+  render();
+  setMsg($('#listMsg'), 'Запись удалена.', 'ok');
+}
+
+/* ------------------------------------------------------------ голос */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function setupVoice() {
+  const btn = $('#voiceBtn');
+  const hint = $('#voiceHint');
+  if (!SR) { hint.hidden = false; return; }
+  btn.hidden = false;
+  let rec = null, recording = false;
+
+  btn.addEventListener('click', () => {
+    if (recording) { if (rec) rec.stop(); return; }
+    try { rec = new SR(); } catch (e) { hint.hidden = false; return; }
+    rec.lang = 'ru-RU';
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    let base = $('#fNote').value ? $('#fNote').value.replace(/\s+$/, '') + ' ' : '';
+    let finalText = '';
+
+    rec.onstart = () => {
+      recording = true;
+      btn.classList.add('recording');
+      btn.textContent = 'Идёт запись… нажмите для остановки';
+      setMsg($('#formMsg'), 'Говорите, например: «обед 500 рублей, кафе».');
+    };
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal) finalText += res[0].transcript + ' ';
+        else interim += res[0].transcript;
+      }
+      $('#fNote').value = base + (finalText + interim).trim();
+      applySpokenAmount($('#fNote').value);
+    };
+    rec.onerror = (event) => {
+      const map = {
+        'not-allowed': 'Доступ к микрофону запрещён. Разрешите его в настройках браузера.',
+        'service-not-allowed': 'Браузер не разрешает распознавание речи.',
+        'no-speech': 'Речь не распознана. Попробуйте ещё раз.',
+        'network': 'Сервис распознавания недоступен.',
+        'audio-capture': 'Микрофон не найден.'
+      };
+      setMsg($('#formMsg'), map[event.error] || ('Ошибка распознавания: ' + event.error), 'err');
+    };
+    rec.onend = () => {
+      recording = false;
+      btn.classList.remove('recording');
+      btn.innerHTML = '<span class="mic" aria-hidden="true"></span> Записать голосом';
+      if (finalText.trim()) setMsg($('#formMsg'), 'Распознано. Проверьте сумму и сохраните.', 'ok');
+    };
+    try { rec.start(); } catch (e) { setMsg($('#formMsg'), 'Не удалось запустить распознавание: ' + e.message, 'err'); }
+  });
+}
+function applySpokenAmount(text) {
+  const t = (text || '').toLowerCase();
+  const moneyRe = /(\d+(?:[.,]\d+)?)\s*(руб(лей|ля|ль)?|р\.|₽|долларов|доллар|долл\.?|бакс(ов|а)?|\$|usd|rub|eur|евро)?/g;
+  let m, last = null, rub = null, usd = null;
+  while ((m = moneyRe.exec(t)) !== null) {
+    const val = parseAmount(m[1]);
+    if (val === null) continue;
+    const unit = (m[2] || '').trim();
+    if (/руб|р\.|₽|rub/.test(unit)) rub = val;
+    else if (/долл|бакс|\$|usd/.test(unit)) usd = val;
+    else last = val;
+  }
+  if (rub !== null) { $('#fAmount').value = rub; $('#fCurrencyIn').value = 'RUB'; }
+  else if (usd !== null) { $('#fAmount').value = usd; $('#fCurrencyIn').value = 'USD'; }
+  else if (last !== null) { $('#fAmount').value = last; }
+}
+
+/* ------------------------------------------------------------ экспорт */
+function triggerDownload(content, name, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function csvEscape(v) {
+  const s = v === null || v === undefined ? '' : String(v);
+  if (/[";\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function buildCSV() {
+  const rows = entries.slice().sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return String(a.id).localeCompare(String(b.id));
+  });
+  const header = ['id', 'date', 'type', 'category', 'note', 'amount', 'currency', 'amount2', 'currency2', 'created_at'];
+  const lines = [header.join(';')];
+  rows.forEach((e) => {
+    lines.push([
+      csvEscape(e.id),
+      csvEscape(e.date),
+      csvEscape(e.type),
+      csvEscape(e.category),
+      csvEscape(e.note),
+      csvEscape((Number(e.amount) || 0).toFixed(2).replace('.', ',')),
+      csvEscape(e.currency),
+      csvEscape(e.amount2 === null || e.amount2 === undefined ? '' : (Number(e.amount2) || 0).toFixed(2).replace('.', ',')),
+      csvEscape(e.currency2 || ''),
+      csvEscape(e.created_at || '')
+    ].join(';'));
+  });
+  return '﻿' + lines.join('\r\n') + '\r\n';
+}
+function buildJSON() {
+  const rows = entries.slice().sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return String(a.id).localeCompare(String(b.id));
+  });
+  const now = new Date().toISOString();
+  return JSON.stringify({
+    exported_at: now,
+    export_at: now,
+    count: rows.length,
+    entries: rows
+  }, null, 2);
+}
+function setupExport() {
+  $('#exportCsvBtn').addEventListener('click', () => {
+    try {
+      triggerDownload(buildCSV(), 'expenses.csv', 'text/csv;charset=utf-8');
+      setMsg($('#listMsg'), 'Файл expenses.csv скачан.', 'ok');
+    } catch (e) {
+      setMsg($('#listMsg'), 'Не удалось выполнить экспорт: ' + e.message, 'err');
+    }
+  });
+  $('#exportJsonBtn').addEventListener('click', () => {
+    try {
+      triggerDownload(buildJSON(), 'expenses.json', 'application/json;charset=utf-8');
+      setMsg($('#dataMsg'), 'Файл expenses.json скачан — его можно импортировать в онлайн-версию или хранить как копию.', 'ok');
+    } catch (e) {
+      setMsg($('#dataMsg'), 'Не удалось выполнить экспорт: ' + e.message, 'err');
+    }
+  });
+  const doBackup = () => {
+    try {
+      triggerDownload(buildJSON(), 'expenses-backup-' + todayISO() + '.json', 'application/json;charset=utf-8');
+      setMsg($('#dataMsg'), 'Резервная копия скачена.', 'ok');
+    } catch (e) {
+      setMsg($('#dataMsg'), 'Не удалось скачать копию: ' + e.message, 'err');
+    }
+  };
+  $('#backupBtn').addEventListener('click', doBackup);
+  const topBackupBtn = $('#backupBtnTop');
+  if (topBackupBtn) topBackupBtn.addEventListener('click', doBackup);
+}
+
+/* ------------------------------------------------------------ импорт */
+async function importFile(file, mode) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    let data;
+    try {
+      data = JSON.parse(String(reader.result));
+    } catch (e) {
+      setMsg($('#dataMsg'), 'Файл не является корректным JSON.', 'err');
+      return;
+    }
+    const list = Array.isArray(data) ? data : (data && Array.isArray(data.entries) ? data.entries : null);
+    if (!list) { setMsg($('#dataMsg'), 'В файле нет массива entries.', 'err'); return; }
+    const norm = list.map(normalizeEntry).filter(Boolean);
+    if (!norm.length) { setMsg($('#dataMsg'), 'В файле нет подходящих записей.', 'err'); return; }
+
+    if (mode === 'replace') {
+      entries = norm;
+      await save();
+      render();
+      setMsg($('#dataMsg'), 'Загружено записей: ' + norm.length + '. Данные в этом браузере заменены.', 'ok');
+    } else {
+      const ids = new Set(entries.map((e) => e.id));
+      const dates = new Set(entries.map((e) => e.date + '|' + e.amount + '|' + e.currency + '|' + e.note));
+      let added = 0;
+      norm.forEach((e) => {
+        const key = e.date + '|' + e.amount + '|' + e.currency + '|' + e.note;
+        if (ids.has(e.id) || dates.has(key)) return;
+        ids.add(e.id);
+        dates.add(key);
+        entries.push(e);
+        added++;
+      });
+      await save();
+      render();
+      setMsg($('#dataMsg'), 'Импортировано новых записей: ' + added + ' (всего в файле ' + norm.length + ', дубликаты пропущены).', 'ok');
+    }
+  };
+  reader.onerror = () => setMsg($('#dataMsg'), 'Не удалось прочитать файл.', 'err');
+  reader.readAsText(file, 'utf-8');
+}
+
+/* ------------------------------------------------------------ init */
+function fillSelects() {
+  const ti = $('#fTypeIn'), tf = $('#fType'), ci = $('#fCategoryIn'), cf = $('#fCategory');
+  TYPES.forEach((t) => { ti.add(new Option(t, t)); tf.add(new Option(t, t)); });
+  CATEGORIES.forEach((c) => { ci.add(new Option(c, c)); cf.add(new Option(c, c)); });
+  $('#fDate').value = todayISO();
+}
+
+document.addEventListener('DOMContentLoaded', async function () {
+  fillSelects();
+  await Store.init();
+  updateStorageUI();
+  await load();
+
+  ['#fFrom', '#fTo', '#fType', '#fCategory', '#fCurrency'].forEach((sel) => {
+    $(sel).addEventListener('change', render);
+  });
+  $('#resetFilters').addEventListener('click', () => {
+    $('#fFrom').value = ''; $('#fTo').value = ''; $('#fType').value = '';
+    $('#fCategory').value = ''; $('#fCurrency').value = '';
+    render();
+  });
+  $('#hasSecond').addEventListener('change', (e) => { $('#secondRow').hidden = !e.target.checked; });
+  $('#entryForm').addEventListener('submit', submitForm);
+  $('#cancelEdit').addEventListener('click', () => { exitEdit(); setMsg($('#formMsg'), 'Правка отменена.'); });
+
+  $('#importJson').addEventListener('change', (e) => {
+    importFile(e.target.files && e.target.files[0], 'merge');
+    e.target.value = '';
+  });
+  $('#importBackup').addEventListener('change', (e) => {
+    importFile(e.target.files && e.target.files[0], 'replace');
+    e.target.value = '';
+  });
+
+  setupVoice();
+  setupExport();
+  render();
+});
+</script>
+<script>
+(function () {
+  // Service worker нужен только на https/http. На file:// его нет — это не ошибка.
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol === 'file:') return;
+  window.addEventListener('load', function () {
+    try {
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function (err) {
+        console.warn('Service worker не зарегистрирован:', err);
+      });
+    } catch (err) {
+      console.warn('Service worker недоступен:', err);
+    }
+  });
+})();
+</script>
+</body>
+</html>
